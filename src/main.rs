@@ -4,6 +4,10 @@
 )]
 mod activity;
 mod copilot;
+mod diagnostics;
+#[cfg(windows)]
+mod taskbar;
+use diagnostics::log;
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 mod desktop;
@@ -95,7 +99,6 @@ struct State {
     config: Mutex<Config>,
     status: Mutex<activity::Status>,
     preview: Mutex<Option<Config>>,
-    microsoft: AtomicBool,
     overlay_enabled: AtomicBool,
 }
 #[tauri::command]
@@ -217,8 +220,16 @@ async fn save(app: tauri::AppHandle, config: Config, autostart: bool) -> Result<
 }
 fn open(app: &tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
-        let _ = w.show();
-        let _ = w.set_focus();
+        match w
+            .unminimize()
+            .and_then(|_| w.show())
+            .and_then(|_| w.set_focus())
+        {
+            Ok(()) => log("Settings opened"),
+            Err(e) => log(format_args!("Cannot open Settings: {e}")),
+        }
+    } else {
+        log("Settings window missing");
     }
 }
 fn main() {
@@ -229,11 +240,14 @@ fn main() {
         }
         return;
     }
+    if !matches!(args.first().map(String::as_str), Some("signal" | "status")) {
+        diagnostics::start();
+    }
     let path = settings_path();
     let first = !path.exists() && path != base().join("config.toml");
     if first && !matches!(args.first().map(String::as_str), Some("signal" | "status")) {
         if let Err(e) = seed(&path) {
-            eprintln!("config.toml: {e}")
+            log(format_args!("config.toml: {e}"))
         }
     }
     let cfg = load();
@@ -266,7 +280,12 @@ fn main() {
         );
         return;
     }
-    tauri::Builder::default()
+    log(if cfg.is_some() {
+        "Loaded configuration, starting Tauri"
+    } else {
+        "Missing or invalid configuration, starting Tauri with defaults"
+    });
+    if let Err(e) = tauri::Builder::default()
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -283,6 +302,9 @@ fn main() {
             copilot::install_copilot
         ])
         .on_window_event(|w, e| {
+            if w.label() == "pip" && matches!(e, tauri::WindowEvent::Destroyed) {
+                log("Overlay window destroyed");
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = e {
                 if w.label() == "main" {
                     api.prevent_close();
@@ -296,16 +318,9 @@ fn main() {
             }
         })
         .setup(move |app| {
-            let manual = tauri::menu::CheckMenuItem::with_id(
-                app,
-                "ms365",
-                "Microsoft 365 Copilot active (manual)",
-                true,
-                false,
-                None::<&str>,
-            )?;
+            log("Creating tray menu");
             let menu = MenuBuilder::new(app)
-                .item(&manual)
+                .text("show", "Show Pip")
                 .text("settings", "TaskbarPets Settings")
                 .text("quit", "Quit")
                 .build()?;
@@ -313,26 +328,45 @@ fn main() {
                 .icon(tauri::include_image!("icons/icon.png"))
                 .menu(&menu)
                 .on_menu_event(move |a, e| match e.id().as_ref() {
-                    "ms365" => a
-                        .state::<State>()
-                        .microsoft
-                        .store(manual.is_checked().unwrap_or(false), Relaxed),
+                    "show" => {
+                        let state = a.state::<State>();
+                        let draft = state.preview.lock().unwrap().clone();
+                        if draft.is_none() && !state.overlay_enabled.load(Relaxed) {
+                            open(a);
+                            return;
+                        }
+                        let config = draft.unwrap_or_else(|| state.config.lock().unwrap().clone());
+                        match desktop::show(a, &config) {
+                            Ok(()) => {
+                                paint(a);
+                                log("Show Pip succeeded");
+                            }
+                            Err(e) => {
+                                log(format_args!("Show Pip failed: {e}"));
+                                open(a);
+                            }
+                        }
+                    }
                     "settings" => open(a),
                     "quit" => a.exit(0),
                     _ => {}
                 })
                 .build(app)?;
+            log("Tray ready");
             let handle = app.handle().clone();
             let enabled = !first
                 && cfg.as_ref().is_some_and(|c| {
                     desktop::show(&handle, c)
-                        .map_err(|e| eprintln!("{e}"))
+                        .map_err(|e| log(format_args!("Overlay failed: {e}")))
                         .is_ok()
                 });
             handle
                 .state::<State>()
                 .overlay_enabled
                 .store(enabled, Relaxed);
+            if enabled {
+                log("Overlay shown");
+            }
             if !enabled || args.iter().any(|a| a == "setup") {
                 open(&handle)
             }
@@ -341,10 +375,7 @@ fn main() {
                 loop {
                     let state = handle.state::<State>();
                     let config = state.config.lock().unwrap().clone();
-                    let mut s = scanner.scan(&config, &base());
-                    if state.microsoft.load(Relaxed) {
-                        s.active.push("microsoft365-manual".into());
-                    }
+                    let s = scanner.scan(&config, &base());
                     *state.status.lock().unwrap() = s;
                     let h = handle.clone();
                     if handle.run_on_main_thread(move || paint(&h)).is_err() {
@@ -356,7 +387,11 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("Pip");
+    {
+        log(format_args!("Tauri failed: {e}"));
+        std::process::exit(1);
+    }
+    log("Application exited");
 }
 
 #[cfg(all(test, target_os = "linux"))]

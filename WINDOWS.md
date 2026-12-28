@@ -23,10 +23,22 @@ You can try the Settings preview without any coding agents. The optional Claude 
 
 1. Open **TaskbarPets Settings**. If it is hidden, click the arrow by the clock and right-click the penguin icon.
 2. Choose your **Monitor** and set **Edge** to **Bottom**. Use **Start** and **End** to pick an empty stretch of the taskbar. Turn on **Show on taskbar** to see the actual range while Pip sleeps. Moving a slider also shows the guide.
-3. Under **Track activity**, check only the tools you want Pip to read. For GitHub Copilot, [install the shared VS Code and CLI hooks](README.md#github-copilot-in-vs-code-and-cli). For Microsoft 365 Copilot, use the manual switch in the tray menu. Leave **Start at login** unchecked unless you want automatic startup. Click **Apply**.
+3. Under **Track activity**, check only the tools you want Pip to read. For GitHub Copilot, [install the shared VS Code and CLI hooks](README.md#github-copilot-in-vs-code-and-cli). Leave **Start at login** unchecked unless you want automatic startup. Click **Apply**.
 4. Pip sleeps until a selected agent starts work. If the taskbar covers Pip, increase **Offset** by the height of the taskbar and click **Apply** again.
 
 Closing Settings leaves Pip running. To stop it, choose **Quit** from the tray menu. To start again, press **Win + R** and enter `%LOCALAPPDATA%\\Programs\\TaskbarPets\\taskbar-pets.exe`.
+
+## Pip disappears or Settings does not open
+
+Pip lets clicks pass through to the taskbar. Once a second, TaskbarPets checks whether the Windows taskbar is covering Pip and raises Pip without taking focus. If the process is still running, right-click the tray icon and choose **Show Pip**. If the taskbar covers Pip again, try **Bottom** with an **Offset** of 60 px and click **Apply**. Adjust the offset for your display.
+
+If the process has exited, open PowerShell in the folder containing the EXE and run `.\taskbar-pets.exe setup` to request Settings at launch. To read recent diagnostics, run
+
+```powershell
+Get-Content "$env:LOCALAPPDATA\TaskbarPets\startup.log" -Tail 30
+```
+
+The local log records startup steps, window errors and Rust panic locations. It resets after exceeding 256 KiB. A successful window request cannot confirm that Pip is visible above other windows. Failures before logging starts and native crashes may only appear in **Event Viewer → Windows Logs → Application**. When reporting a bug, include the Windows version, the last few log lines and whether the process stayed running. Remove private paths before sharing.
 
 ## Build from source
 

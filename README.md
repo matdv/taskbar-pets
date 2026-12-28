@@ -65,7 +65,6 @@ New configurations start with all agent integrations off. Select tools in Settin
 | T3 Code | `~/.t3/userdata/statev2.sqlite` or `PIP_T3_DB` | Active turns up to two hours old |
 | OpenCode | `~/.local/share/opencode/opencode.db` or `PIP_OPENCODE_DB` | Busy sessions in `session_v2` up to two hours old |
 | GitHub Copilot in VS Code and CLI | Shared [user hooks](#github-copilot-in-vs-code-and-cli) | Requires local agent sessions with hook support |
-| Microsoft 365 Copilot | Manual tray switch | No chat access or automatic detection |
 | Claude Code | [Session hooks](adapters/claude.mjs) | Launch with the wrapper below |
 | Pi | [Pi extension](adapters/pi.ts) | Requires the `agent_settled` event |
 
@@ -89,10 +88,6 @@ Pip waves for recognized Codex input requests and Claude Code questions or permi
 The hooks run the local TaskbarPets executable. Copilot passes event data that can include prompts and tool output. Pip extracts session metadata and stores a short status per session. A session without a stop event can remain active for up to 30 minutes after its last signal.
 
 Unchecking the box stops displaying activity. To stop the hooks themselves, delete only `taskbar-pets.json` from `~/.copilot/hooks/` (Windows: `%USERPROFILE%\.copilot\hooks`) or the `hooks` folder under `COPILOT_HOME`, then start a new session. If you move the executable, remove that file and install the hooks again.
-
-### Microsoft 365 Copilot
-
-Open the tray menu and check **Microsoft 365 Copilot active (manual)** when you start a task. Uncheck it when you finish. The switch resets on app exit. It requires no account access and reads no messages.
 
 ### Custom integrations
 

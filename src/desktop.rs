@@ -15,7 +15,12 @@ pub fn show(app: &tauri::AppHandle, c: &super::Config) -> Result<(), String> {
         pos.y + offset
     };
     let w = match app.get_webview_window("pip") {
-        Some(w) => w,
+        Some(w) => {
+            if cfg!(windows) && w.is_minimized().unwrap_or(false) {
+                w.unminimize().map_err(|e| e.to_string())?;
+            }
+            w
+        }
         None => WebviewWindowBuilder::new(app, "pip", WebviewUrl::App("overlay.html".into()))
             .visible(false)
             .focused(false)
@@ -37,6 +42,12 @@ pub fn show(app: &tauri::AppHandle, c: &super::Config) -> Result<(), String> {
 }
 pub fn update(app: &tauri::AppHandle, js: &str) {
     if let Some(w) = app.get_webview_window("pip") {
+        #[cfg(windows)]
+        if let Ok(hwnd) = w.hwnd() {
+            if let Err(e) = crate::taskbar::restore(hwnd.0) {
+                crate::log(format_args!("Cannot raise Pip: {e}"));
+            }
+        }
         let _ = w.eval(format!("window.pipUpdate?.(...{js})"));
     }
 }
