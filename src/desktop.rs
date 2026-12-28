@@ -1,0 +1,42 @@
+use tauri::{Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
+pub fn show(app: &tauri::AppHandle, c: &super::Config) -> Result<(), String> {
+    let m = app
+        .available_monitors()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .nth(c.monitor)
+        .ok_or("Monitor unavailable")?;
+    let h = (c.height as f64 * m.scale_factor()).round() as u32;
+    let offset = (c.offset as f64 * m.scale_factor()).round() as i32;
+    let pos = m.position();
+    let y = if c.bottom {
+        pos.y + m.size().height as i32 - h as i32 - offset
+    } else {
+        pos.y + offset
+    };
+    let w = match app.get_webview_window("pip") {
+        Some(w) => w,
+        None => WebviewWindowBuilder::new(app, "pip", WebviewUrl::App("overlay.html".into()))
+            .visible(false)
+            .focused(false)
+            .focusable(false)
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .build()
+            .map_err(|e| e.to_string())?,
+    };
+    w.set_ignore_cursor_events(true)
+        .and_then(|_| w.set_size(PhysicalSize::new(m.size().width, h)))
+        .and_then(|_| w.set_position(PhysicalPosition::new(pos.x, y)))
+        .and_then(|_| w.show())
+        .map_err(|e| e.to_string())
+}
+pub fn update(app: &tauri::AppHandle, js: &str) {
+    if let Some(w) = app.get_webview_window("pip") {
+        let _ = w.eval(format!("window.pipUpdate?.(...{js})"));
+    }
+}

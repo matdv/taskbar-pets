@@ -1,0 +1,64 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>TaskbarPets</title>
+<style>
+*{box-sizing:border-box}body{background:#121c24;color:#edf4f6;font:15px system-ui;margin:0;padding:26px 30px;max-width:900px;margin:auto}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:14px}
+h1{font-size:26px;margin:0;letter-spacing:-.7px}h2{font-size:16px;margin:22px 0 10px}
+small,p,label{color:#b4c6cf;font-size:13px}p{margin:6px 0}
+#state{color:#66e2c6;font-weight:600}#track{position:relative;background:#0a1118;border-radius:12px;margin:14px 0;height:68px;overflow:hidden}
+#zone{position:absolute;background:#214843;top:0;bottom:0;border-inline:2px solid #6be4bf}
+canvas{position:absolute;width:100%;height:44px;top:12px}
+.row>*{flex:1;min-width:0}select,input[type=number]{background:#1b2b36;border:1px solid #354855;border-radius:8px;padding:8px;color:white;width:100%;margin-top:5px}
+input{accent-color:#58dabc}input[type=range]{width:100%}output{color:#80ead1;float:right}
+footer{border-top:1px solid #344650;margin-top:22px;padding-top:18px}
+button{color:#0a2624;background:#72e5c4;border:0;border-radius:10px;font-weight:700;padding:12px 20px;cursor:pointer}
+#notice{color:#ffc873}#tools{display:flex;gap:15px;flex-wrap:wrap}#tools label{color:white}
+</style>
+<header><h1>TaskbarPets</h1><span id="state"></span></header>
+<p>Follow your coding agents from the taskbar</p>
+<h2>Walking range</h2>
+<div id="track"><div id="zone"></div><canvas></canvas></div>
+<div class="row"><label>Start <output id="a"></output><input type="range" min="0" max="96" step=".01" id="start"></label>
+<label>End <output id="b"></output><input type="range" min="4" max="100" step=".01" id="end"></label></div>
+<h2>Position</h2>
+<div class="row"><label style="flex:2">Monitor<select id="monitor"></select></label><label>Edge<select id="edge"><option>Top</option><option>Bottom</option></select></label>
+<label>Height (px)<input id="height" type="number" min="20" max="96"></label><label>Offset (px)<input id="offset" type="number" min="0" max="2000"></label></div>
+<h2>Track activity</h2><div id="tools"></div><p id="missing"></p><small>Selected tools read local activity after Apply. Claude Code and Pi require adapters.</small>
+<footer><label><input id="auto" type="checkbox"> Start at login</label><button id="save">Apply</button></footer>
+<p id="notice"></p>
+<script src="skins/penguin.js"></script><script src="pip.js"></script><script>
+const el=id=>document.getElementById(id), invoke=window.__TAURI__.core.invoke;
+const names={codex:'Codex',hermes:'Hermes',t3:'T3 Code',opencode:'OpenCode',claude:'Claude Code',pi:'Pi'};
+function values(){return {monitor:el('monitor').selectedIndex,bottom:el('edge').selectedIndex===1,
+ start:+el('start').value,end:+el('end').value,height:+el('height').value,offset:+el('offset').value,
+ tools:Object.keys(names).filter(k=>el(k).checked)}}
+function preview(){
+ const c=values();el('a').value=c.start+' %';el('b').value=c.end+' %';
+ el('zone').style.left=c.start+'%';el('zone').style.width=(c.end-c.start)+'%';
+ pipUpdate(c,{count:1,attention:''});
+}
+async function refresh(){
+ const s=await invoke('status');
+ el('state').textContent=s.attention==='wait'?'Needs input':s.attention==='thinking'?'Thinking':s.attention==='error'?'Error':s.count?s.count+' active':'Sleeping';
+ el('missing').textContent=s.unavailable.length?'Unavailable · '+s.unavailable.map(k=>names[k]).join(', '):'Local status checks only';
+}
+async function init(){
+ const {config:c,monitors,autostart}=await invoke('settings');
+ monitors.forEach(m=>el('monitor').add(new Option(m)));
+ el('monitor').selectedIndex=c.monitor;el('edge').selectedIndex=Number(c.bottom);
+ for(const key of ['start','end','height','offset'])el(key).value=c[key];
+ el('auto').checked=autostart;
+ for(const [key,name] of Object.entries(names)){
+ const label=document.createElement('label'),input=document.createElement('input');
+ input.type='checkbox';input.id=key;input.checked=c.tools.includes(key);label.append(input,' '+name);el('tools').append(label);
+ }
+ document.oninput=e=>{
+ if(+el('end').value-+el('start').value<4){
+ if(e.target.id==='start')el('start').value=+el('end').value-4;
+ else el('end').value=+el('start').value+4;
+ }
+ preview()};
+ el('save').onclick=async()=>{try{await invoke('save',{config:values(),autostart:el('auto').checked});el('notice').textContent='Settings saved. You can close this window.'}catch(e){el('notice').textContent=String(e)}};
+ preview();refresh();setInterval(refresh,2000);
+}
+init().catch(e=>el('notice').textContent=String(e));
+</script></html>
