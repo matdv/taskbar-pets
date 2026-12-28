@@ -18,7 +18,21 @@ def render_frame(c,t,width,height):
     global x, direction, phase, last
     if not cfg: return
     left,right=width*cfg["start"]/100,width*cfg["end"]/100
-    scale=height/34
+    if guide:
+        c.save()
+        c.set_source_rgba(.16,.82,.69,.24)
+        c.rectangle(left,0,right-left,height)
+        c.fill()
+        c.set_source_rgb(.50,1,.88)
+        c.set_line_width(2)
+        c.rectangle(left+1,1,right-left-2,height-2)
+        c.stroke()
+        c.set_source_rgb(1,1,1)
+        for end in (left,right-4):
+            c.rectangle(end,height*.25,4,height*.5)
+        c.fill()
+        c.restore()
+    scale=min(height/34,(right-left)/46)
     pad=21*scale
     if right-left<=2*pad: return
     dt=min(.08,t-last)
@@ -48,6 +62,7 @@ def render_frame(c,t,width,height):
     draw_pet(c,t,step,sleep,wave,attention,direction)
     c.restore()
 
+guide=False
 cfg=None
 x=phase=last=finish=count=0
 direction=1
@@ -56,9 +71,11 @@ loop=GLib.MainLoop()
 win=None
 area=None
 def update(config,status):
-    global win,area,cfg,count,attention,finish
-    if cfg!=config:
-        cfg=config
+    global win,area,cfg,count,attention,finish,guide
+    guide=status.get("guide",False)
+    reposition=not cfg or any(cfg[k]!=config[k] for k in ("monitor","height","bottom","offset"))
+    cfg=config
+    if reposition:
         if win: win.destroy()
         win=Gtk.Window()
         Layer.init_for_window(win)
@@ -85,6 +102,7 @@ def update(config,status):
     if count and not n: finish=time.monotonic()+1.05
     if n or attention: finish=0
     count=n
+    area.queue_draw()
 
 def listen():
     for line in sys.stdin:

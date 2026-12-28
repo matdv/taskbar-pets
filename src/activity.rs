@@ -279,7 +279,9 @@ impl Scanner {
             }
             // Integration signals are opt-in per tool, independent of generic signals.
             if let Some((tool, _)) = id.split_once('-') {
-                if matches!(tool, "pi" | "claude") && !config.tools.iter().any(|t| t == tool) {
+                if matches!(tool, "pi" | "claude" | "copilot")
+                    && !config.tools.iter().any(|t| t == tool)
+                {
                     continue;
                 }
             }

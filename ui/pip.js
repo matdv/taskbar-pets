@@ -1,6 +1,7 @@
 const canvas = document.querySelector("canvas"), ctx = canvas.getContext("2d");
-let config, count=0, attention="", finish=0, x=0, dir=1, phase=0, last=0;
+let guide=false, config, count=0, attention="", finish=0, x=0, dir=1, phase=0, last=0;
 window.pipUpdate=(cfg,status)=>{
+  guide=!!status.guide;
   const n=status.count;
   if(count && !n && !status.attention) finish=performance.now()+1050;
   if(n || status.attention) finish=0;
@@ -15,7 +16,12 @@ function tick(now){
     canvas.width=Math.round(w*r);canvas.height=Math.round(h*r);
   }
   ctx.setTransform(r,0,0,r,0,0);ctx.clearRect(0,0,w,h);
-  const a=w*config.start/100,b=w*config.end/100,scale=h/34;
+  const a=w*config.start/100,b=w*config.end/100,scale=Math.min(h/34,(b-a)/46);
+  if(guide){
+    ctx.fillStyle='rgba(41,210,177,.24)';ctx.fillRect(a,0,b-a,h);
+    ctx.strokeStyle='#7fffe0';ctx.lineWidth=2;ctx.strokeRect(a+1,1,b-a-2,h-2);
+    ctx.fillStyle='#fff';for(const end of [a,b-4])ctx.fillRect(end,h*.25,4,h*.5);
+  }
   const left=a+21*scale,right=b-21*scale;
   if(left>=right)return;
   const dt=Math.min(.09,(now-last)/1000);last=now;

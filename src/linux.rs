@@ -81,3 +81,12 @@ pub fn update(app: &tauri::AppHandle, js: &str) {
     eprintln!("TaskbarPets overlay stopped. Click Apply to retry.");
     super::open(app);
 }
+
+pub fn hide(_: &tauri::AppHandle) {
+    if let Some(mut overlay) = OVERLAY.lock().unwrap().take() {
+        drop(overlay.child.stdin.take());
+        std::thread::spawn(move || {
+            let _ = overlay.child.wait();
+        });
+    }
+}

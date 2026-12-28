@@ -1,1 +1,1 @@
-{"productName":"TaskbarPets","identifier":"de.local.pippenguin","build":{"frontendDist":"ui"},"app":{"withGlobalTauri":true,"macOSPrivateApi":true,"windows":[{"label":"main","title":"TaskbarPets","width":580,"height":620,"resizable":true,"visible":false}]}}
+{"productName":"TaskbarPets","identifier":"de.local.pippenguin","build":{"frontendDist":"ui"},"app":{"withGlobalTauri":true,"macOSPrivateApi":true,"windows":[{"label":"main","title":"TaskbarPets","width":580,"height":690,"resizable":true,"visible":false}]}}

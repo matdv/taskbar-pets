@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-24.04]
+        os: [macos-26-intel, windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -18,9 +18,17 @@ jobs:
       - run: rustup update stable
       - run: cargo +stable test --locked
       - run: cargo +stable build --release --locked
+      - if: runner.os == 'macOS'
+        name: Build universal macOS executable
+        run: |
+          rustup target add --toolchain stable aarch64-apple-darwin
+          cargo +stable build --release --locked --target aarch64-apple-darwin
+          lipo -create target/release/taskbar-pets target/aarch64-apple-darwin/release/taskbar-pets -output target/universal
+          lipo target/universal -verify_arch x86_64 arm64
+          mv target/universal target/release/taskbar-pets
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: taskbar-pets-${{ matrix.os }}
+          name: taskbar-pets-${{ runner.os == 'macOS' && 'macos-universal' || matrix.os }}
           path: |
             target/release/taskbar-pets
             target/release/taskbar-pets.exe

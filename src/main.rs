@@ -3,13 +3,22 @@
     windows_subsystem = "windows"
 )]
 mod activity;
+mod copilot;
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 mod desktop;
 #[cfg(not(target_os = "linux"))]
 mod desktop;
 use serde::{Deserialize, Serialize};
-use std::{fs, path::PathBuf, sync::Mutex, time::Duration};
+use std::{
+    fs,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, Ordering::Relaxed},
+        Mutex,
+    },
+    time::Duration,
+};
 use tauri::{menu::MenuBuilder, tray::TrayIconBuilder, Manager};
 use tauri_plugin_autostart::ManagerExt;
 #[derive(Clone, Serialize, Deserialize, Debug)]
@@ -39,7 +48,8 @@ impl Config {
     fn valid(&self) -> bool {
         self.start >= 0.
             && self.end <= 100.
-            && self.end - self.start >= 4.
+            // Decimal slider endpoints can subtract to just under four.
+            && self.end - self.start >= 4. - 100. * f64::EPSILON
             && (20..=96).contains(&self.height)
             && self.offset <= 2000
             && self.monitor < 64
@@ -84,6 +94,9 @@ fn load() -> Option<Config> {
 struct State {
     config: Mutex<Config>,
     status: Mutex<activity::Status>,
+    preview: Mutex<Option<Config>>,
+    microsoft: AtomicBool,
+    overlay_enabled: AtomicBool,
 }
 #[tauri::command]
 async fn settings(app: tauri::AppHandle) -> serde_json::Value {
@@ -108,25 +121,89 @@ async fn settings(app: tauri::AppHandle) -> serde_json::Value {
 fn status(state: tauri::State<'_, State>) -> serde_json::Value {
     state.status.lock().unwrap().display_status()
 }
+fn paint(app: &tauri::AppHandle) {
+    let state = app.state::<State>();
+    let draft = state.preview.lock().unwrap();
+    let saved = state.config.lock().unwrap();
+    let mut status = state.status.lock().unwrap().display_status();
+    status["guide"] = draft.is_some().into();
+    let js = serde_json::json!([draft.as_ref().unwrap_or(&saved), status]).to_string();
+    drop(saved);
+    drop(draft);
+    desktop::update(app, &js);
+}
+
+fn end_preview(app: &tauri::AppHandle) {
+    let state = app.state::<State>();
+    if state.preview.lock().unwrap().take().is_some() {
+        let saved = state.config.lock().unwrap().clone();
+        if state.overlay_enabled.load(Relaxed) && desktop::show(app, &saved).is_ok() {
+            paint(app);
+        } else {
+            desktop::hide(app);
+        }
+    }
+}
+
+fn on_main_thread(
+    app: &tauri::AppHandle,
+    action: impl FnOnce(&tauri::AppHandle) -> Result<(), String> + Send + 'static,
+) -> Result<(), String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let a = app.clone();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(action(&a));
+    })
+    .map_err(|e| e.to_string())?;
+    rx.recv_timeout(Duration::from_secs(8))
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn preview_range(app: tauri::AppHandle, config: Option<Config>) -> Result<(), String> {
+    on_main_thread(&app, move |a| {
+        let Some(c) = config else {
+            end_preview(a);
+            return Ok(());
+        };
+        if !c.valid() {
+            return Err("Invalid walking range or display settings".to_string());
+        }
+        if !a
+            .get_webview_window("main")
+            .is_some_and(|w| w.is_visible().unwrap_or(false))
+        {
+            return Ok(());
+        }
+        let state = a.state::<State>();
+        let mut draft = state.preview.lock().unwrap();
+        if draft.as_ref().is_none_or(|old| {
+            (old.monitor, old.height, old.offset, old.bottom)
+                != (c.monitor, c.height, c.offset, c.bottom)
+        }) {
+            desktop::show(a, &c)?;
+        }
+        *draft = Some(c);
+        drop(draft);
+        paint(a);
+        Ok(())
+    })
+}
+
 #[tauri::command]
 async fn save(app: tauri::AppHandle, config: Config, autostart: bool) -> Result<(), String> {
     if !config.valid() {
         return Err("Invalid walking range or display settings".into());
     }
-    let (tx, rx) = std::sync::mpsc::channel();
-    let a = app.clone();
     let c = config.clone();
-    app.run_on_main_thread(move || {
-        let _ = tx.send(desktop::show(&a, &c));
-    })
-    .map_err(|e| e.to_string())?;
-    rx.recv_timeout(Duration::from_secs(8))
-        .map_err(|e| e.to_string())??;
+    on_main_thread(&app, move |a| desktop::show(a, &c))?;
     let path = settings_path();
     fs::create_dir_all(path.parent().unwrap())
         .and_then(|_| fs::write(path, toml::to_string(&config).unwrap()))
         .map_err(|e| e.to_string())?;
     *app.state::<State>().config.lock().unwrap() = config;
+    app.state::<State>().overlay_enabled.store(true, Relaxed);
+    app.state::<State>().preview.lock().unwrap().take();
     let auto = app.autolaunch();
     if auto.is_enabled().unwrap_or(false) != autostart {
         if autostart {
@@ -146,6 +223,12 @@ fn open(app: &tauri::AppHandle) {
 }
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|s| s == "copilot-hook") {
+        if let Some(mode) = args.get(1) {
+            copilot::receive(std::io::stdin().lock(), mode, &base());
+        }
+        return;
+    }
     let path = settings_path();
     let first = !path.exists() && path != base().join("config.toml");
     if first && !matches!(args.first().map(String::as_str), Some("signal" | "status")) {
@@ -192,38 +275,65 @@ fn main() {
             config: Mutex::new(cfg.clone().unwrap_or_default()),
             ..Default::default()
         })
-        .invoke_handler(tauri::generate_handler![settings, status, save])
+        .invoke_handler(tauri::generate_handler![
+            settings,
+            status,
+            save,
+            preview_range,
+            copilot::install_copilot
+        ])
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = e {
                 if w.label() == "main" {
                     api.prevent_close();
                     let _ = w.hide();
+                    end_preview(w.app_handle());
+                    let _ = w
+                        .app_handle()
+                        .get_webview_window("main")
+                        .map(|v| v.eval("window.stopGuide?.()"));
                 }
             }
         })
         .setup(move |app| {
+            let manual = tauri::menu::CheckMenuItem::with_id(
+                app,
+                "ms365",
+                "Microsoft 365 Copilot active (manual)",
+                true,
+                false,
+                None::<&str>,
+            )?;
             let menu = MenuBuilder::new(app)
+                .item(&manual)
                 .text("settings", "TaskbarPets Settings")
                 .text("quit", "Quit")
                 .build()?;
             TrayIconBuilder::new()
                 .icon(tauri::include_image!("icons/icon.png"))
                 .menu(&menu)
-                .on_menu_event(|a, e| match e.id().as_ref() {
+                .on_menu_event(move |a, e| match e.id().as_ref() {
+                    "ms365" => a
+                        .state::<State>()
+                        .microsoft
+                        .store(manual.is_checked().unwrap_or(false), Relaxed),
                     "settings" => open(a),
                     "quit" => a.exit(0),
                     _ => {}
                 })
                 .build(app)?;
             let handle = app.handle().clone();
-            if first
-                || cfg.as_ref().is_none_or(|c| {
+            let enabled = !first
+                && cfg.as_ref().is_some_and(|c| {
                     desktop::show(&handle, c)
                         .map_err(|e| eprintln!("{e}"))
-                        .is_err()
-                })
-                || args.iter().any(|a| a == "setup")
-            {
+                        .is_ok()
+                });
+            handle
+                .state::<State>()
+                .overlay_enabled
+                .store(enabled, Relaxed);
+            if !enabled || args.iter().any(|a| a == "setup") {
                 open(&handle)
             }
             std::thread::spawn(move || {
@@ -231,18 +341,13 @@ fn main() {
                 loop {
                     let state = handle.state::<State>();
                     let config = state.config.lock().unwrap().clone();
-                    let s = scanner.scan(&config, &base());
-                    let js = format!(
-                        "[{},{}]",
-                        serde_json::to_string(&config).unwrap(),
-                        s.display_status()
-                    );
+                    let mut s = scanner.scan(&config, &base());
+                    if state.microsoft.load(Relaxed) {
+                        s.active.push("microsoft365-manual".into());
+                    }
                     *state.status.lock().unwrap() = s;
                     let h = handle.clone();
-                    if handle
-                        .run_on_main_thread(move || desktop::update(&h, &js))
-                        .is_err()
-                    {
+                    if handle.run_on_main_thread(move || paint(&h)).is_err() {
                         break;
                     }
                     std::thread::sleep(Duration::from_millis(1000));
@@ -272,6 +377,15 @@ mod tests {
     fn bounds() {
         let mut c = Config::default();
         assert!(c.valid());
+        c.start = -1.;
+        assert!(!c.valid());
+        c.start = 4.03;
+        c.end = 8.03;
+        assert!(c.valid());
+        c.end = 8.02;
+        assert!(!c.valid());
+        c.end = 2.;
+        assert!(!c.valid());
         c.end = c.start;
         assert!(!c.valid());
         c.end = 101.;

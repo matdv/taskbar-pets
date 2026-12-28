@@ -40,3 +40,9 @@ pub fn update(app: &tauri::AppHandle, js: &str) {
         let _ = w.eval(format!("window.pipUpdate?.(...{js})"));
     }
 }
+
+pub fn hide(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("pip") {
+        let _ = w.hide();
+    }
+}
