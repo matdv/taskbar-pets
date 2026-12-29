@@ -6,18 +6,40 @@ Windows support is experimental. The builds are unsigned.
 
 | How you want to install | Requirements |
 | --- | --- |
-| Download the app | Windows, [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/), and a GitHub account to download the ZIP. No Rust, Cargo, terminal or AI assistant required. |
+| Download the app | Windows, [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/), and a ZIP extractor. No Rust, Cargo, terminal or AI assistant required. |
 | Build from source | WebView2, Rust with Cargo, Microsoft C++ Build Tools, a Windows SDK and access to a Rust package registry. See [Build from source](#build-from-source). |
 
 You can try the Settings preview without any coding agents. The optional Claude Code and Pi adapters also need Node.js and the corresponding agent. See [Connect your agents](README.md#connect-your-agents).
 
-## Download and start the app
+## Install with Scoop (Windows x64)
 
-1. Sign in to GitHub. Open [Desktop builds](https://github.com/matdv/taskbar-pets/actions/workflows/desktop.yml) and choose a successful run with a green check on the **main** branch.
-2. Scroll down to **Artifacts**. Click **taskbar-pets-windows-latest**. If the download has expired, try a newer successful run.
-3. In **Downloads**, right-click the ZIP and choose **Extract All**. Open the extracted folder.
-4. In a second File Explorer window, enter `%LOCALAPPDATA%\\Programs` in the address bar. Create the **Programs** folder under `%LOCALAPPDATA%` if needed. Create a **TaskbarPets** folder inside **Programs**.
-5. Move `taskbar-pets.exe` into **TaskbarPets** and double-click it. If WebView2 is missing, install the Evergreen Runtime from Microsoft.
+With [Scoop](https://scoop.sh/) and Git available, run these commands in PowerShell as your normal user. The bucket is part of this repository.
+
+```powershell
+scoop bucket add matdv https://github.com/matdv/taskbar-pets.git
+scoop install matdv/taskbar-pets
+taskbar-pets setup
+```
+
+For later upgrades, quit Pip from the tray, run `scoop update taskbar-pets` and start it again. Scoop manages the EXE. Keep your settings in `%APPDATA%\pip-penguin`.
+
+### Switching from a portable EXE
+
+Quit the old copy from the tray first. Launch the new copy from the Start menu or PowerShell. If you use **Start at login**, check it and click **Apply** again to save the new path. If you installed GitHub Copilot hooks, move only `taskbar-pets.json` out of the Copilot hooks directory and [reinstall the hooks](README.md#github-copilot-in-vs-code-and-cli) from the new copy. Keep any customizations in your backup. After testing, you can delete the old EXE and ZIP.
+
+## Download and start the app without Scoop
+
+1. Download the [Windows x64 ZIP](https://github.com/matdv/taskbar-pets/releases/download/v0.1.0/taskbar-pets-0.1.0-windows-x64.zip). Choose **Extract All**.
+2. Move `taskbar-pets.exe` to a permanent folder such as `%LOCALAPPDATA%\Programs\TaskbarPets` and double-click it. If WebView2 is missing, install the Evergreen Runtime from Microsoft.
+
+## Install from source with Cargo
+
+With the [build requirements](#build-from-source) installed, use Cargo as an alternative to Scoop. This compiles the tagged GitHub source locally.
+
+```powershell
+cargo install --locked --git https://github.com/matdv/taskbar-pets.git --tag v0.1.0
+taskbar-pets setup
+```
 
 ## Position Pip
 
@@ -26,7 +48,7 @@ You can try the Settings preview without any coding agents. The optional Claude 
 3. Under **Track activity**, check only the tools you want Pip to read. For GitHub Copilot, [install the shared VS Code and CLI hooks](README.md#github-copilot-in-vs-code-and-cli). Leave **Start at login** unchecked unless you want automatic startup. Click **Apply**.
 4. Pip sleeps until a selected agent starts work. If the taskbar covers Pip, increase **Offset** by the height of the taskbar and click **Apply** again.
 
-Closing Settings leaves Pip running. To stop it, choose **Quit** from the tray menu. To start again, press **Win + R** and enter `%LOCALAPPDATA%\\Programs\\TaskbarPets\\taskbar-pets.exe`.
+Closing Settings leaves Pip running. To stop it, choose **Quit** from the tray menu. To start again, use the Scoop shortcut, run `taskbar-pets` from PowerShell or double-click the portable EXE.
 
 ## Start at login
 

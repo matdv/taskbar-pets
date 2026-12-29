@@ -6,13 +6,32 @@ Pip is a tiny penguin that lives on your taskbar. He waddles while your AI codin
 
 ## Install TaskbarPets
 
-- **Windows** — [Download and run the EXE](WINDOWS.md). You need the WebView2 Runtime. The prebuilt app works without Rust or Cargo. Windows support is experimental.
+- **Windows** — [Install with Scoop, download the ZIP or build with Cargo](WINDOWS.md). You need the WebView2 Runtime. The prebuilt app works without Rust or Cargo. Windows support is experimental.
 - **Linux** — Follow the quick start below. The overlay needs a Wayland desktop with Layer Shell support.
 - **macOS** — Follow [Build from source](#build-from-source). Support is experimental.
 
 You can install TaskbarPets and try the walking preview without a coding assistant. Only enable the integrations you want to use.
 
 ## Linux quick start
+
+For x86-64, use the [release binary](https://github.com/matdv/taskbar-pets/releases/tag/v0.1.0) with the runtime libraries listed [below](#build-from-source). Quit any running copy before installing. This installs only for your user and leaves your saved settings in place.
+
+```sh
+(
+  set -eu
+  tmp=$(mktemp)
+  trap 'rm -f "$tmp"' EXIT
+  curl -fL https://github.com/matdv/taskbar-pets/releases/download/v0.1.0/taskbar-pets-linux-x86_64 -o "$tmp"
+  echo "2e1802d814117b87527094525b311f5b89f8585ab584799283eb78669a0c8097  $tmp" | sha256sum -c -
+  install -Dm755 "$tmp" "$HOME/.local/bin/taskbar-pets"
+) && "$HOME/.local/bin/taskbar-pets" setup
+```
+
+If you previously ran the app from a checkout, that copy uses the checkout's `config.toml`. Installed copies use `~/.config/pip-penguin/config.toml` by default. Review both before moving settings. If you use login startup or GitHub Copilot hooks, update their executable paths after switching.
+
+Alternatively, with the build requirements installed, run `cargo install --locked --git https://github.com/matdv/taskbar-pets.git --tag v0.1.0` and then `taskbar-pets setup`.
+
+### Run a development checkout
 
 Install Git, [stable Rust with Cargo](https://rustup.rs/) and the Linux packages in the [requirements table](#build-from-source). The helper script needs a systemd user session. If you do not use systemd, follow the manual build steps below.
 
