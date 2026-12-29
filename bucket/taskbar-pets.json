@@ -1,16 +1,19 @@
 {
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "A taskbar penguin that follows local coding agent activity.",
     "homepage": "https://github.com/matdv/taskbar-pets",
     "license": "Unknown",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/matdv/taskbar-pets/releases/download/v0.1.0/taskbar-pets-0.1.0-windows-x64.zip",
-            "hash": "3142f92683af1ace528ad2666e772408cdf95d6aed3f5b40a868d68c2583bded"
+            "url": "https://github.com/matdv/taskbar-pets/releases/download/v0.1.1/taskbar-pets.exe",
+            "hash": "10d17bfaaecb2e6a80106744c1ac726c0c54774b2dd2b58a9302fbc6a377a7b0"
         }
     },
     "bin": "taskbar-pets.exe",
     "shortcuts": [
-        ["taskbar-pets.exe", "TaskbarPets"]
+        [
+            "taskbar-pets.exe",
+            "TaskbarPets"
+        ]
     ]
 }
