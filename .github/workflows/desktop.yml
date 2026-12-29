@@ -7,7 +7,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26-intel, windows-latest, ubuntu-24.04]
+        # Only Windows and Linux ship binaries on tagged releases.
+        os: ${{ fromJSON(startsWith(github.ref, 'refs/tags/v') && '["windows-latest","ubuntu-24.04"]' || '["macos-26-intel","windows-latest","ubuntu-24.04"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,3 +34,20 @@ jobs:
             target/release/taskbar-pets
             target/release/taskbar-pets.exe
           if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    concurrency: publish-stable
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - run: bash .github/publish.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
