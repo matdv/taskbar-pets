@@ -38,7 +38,14 @@ pub fn show(app: &tauri::AppHandle, c: &super::Config) -> Result<(), String> {
         .and_then(|_| w.set_size(PhysicalSize::new(m.size().width, h)))
         .and_then(|_| w.set_position(PhysicalPosition::new(pos.x, y)))
         .and_then(|_| w.show())
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    if let Ok(hwnd) = w.hwnd() {
+        if let Err(e) = crate::taskbar::watch(hwnd.0) {
+            crate::log(format_args!("Using periodic taskbar checks only: {e}"));
+        }
+    }
+    Ok(())
 }
 pub fn update(app: &tauri::AppHandle, js: &str) {
     if let Some(w) = app.get_webview_window("pip") {
@@ -54,6 +61,8 @@ pub fn update(app: &tauri::AppHandle, js: &str) {
 
 pub fn hide(app: &tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("pip") {
+        #[cfg(windows)]
+        crate::taskbar::stop();
         let _ = w.hide();
     }
 }

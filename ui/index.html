@@ -51,11 +51,13 @@ async function refresh(){
  el('missing').textContent=s.unavailable.length?'Unavailable · '+s.unavailable.map(k=>names[k]).join(', '):'Local status checks only';
 }
 async function init(){
- const {config:c,monitors,autostart}=await invoke('settings');
+ const {config:c,monitors,autostart,loginError}=await invoke('settings');
  monitors.forEach(m=>el('monitor').add(new Option(m)));
  el('monitor').selectedIndex=c.monitor;el('edge').selectedIndex=Number(c.bottom);
  for(const key of ['start','end','height','offset'])el(key).value=c[key];
- el('auto').checked=autostart;
+ el('auto').disabled=autostart===null;
+ el('auto').checked=autostart===true;
+ if(loginError)el('notice').textContent=loginError;
  for(const [key,name] of Object.entries(names)){
  const label=document.createElement('label'),input=document.createElement('input');
  input.type='checkbox';input.id=key;input.checked=c.tools.includes(key);label.append(input,' '+name);el('tools').append(label);
@@ -77,7 +79,7 @@ async function init(){
  clearTimeout(timer);
  timer=setTimeout(sendGuide,55);
  };
- el('save').onclick=async()=>{try{clearTimeout(timer);await pending;await invoke('save',{config:values(),autostart:el('auto').checked});stopGuide();el('notice').textContent='Settings saved. You can close this window.'}catch(e){el('notice').textContent=String(e)}};
+ el('save').onclick=async()=>{try{clearTimeout(timer);await pending;await invoke('save',{config:values(),autostart:el('auto').disabled?null:el('auto').checked});stopGuide();el('notice').textContent='Settings saved. You can close this window.'}catch(e){el('notice').textContent=String(e)}};
  preview();refresh();setInterval(refresh,2000);
 }
 init().catch(e=>el('notice').textContent=String(e));

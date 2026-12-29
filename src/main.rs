@@ -5,6 +5,8 @@
 mod activity;
 mod copilot;
 mod diagnostics;
+#[cfg(any(windows, test))]
+mod login;
 #[cfg(windows)]
 mod taskbar;
 use diagnostics::log;
@@ -118,7 +120,12 @@ async fn settings(app: tauri::AppHandle) -> serde_json::Value {
             )
         })
         .collect::<Vec<_>>();
-    serde_json::json!({"config":config,"monitors":monitors,"autostart":app.autolaunch().is_enabled().unwrap_or(false)})
+    let autostart = app.autolaunch().is_enabled().map_err(|e| {
+        let message = format!("Cannot read Start at login: {e}");
+        log(&message);
+        message
+    });
+    serde_json::json!({"config":config,"monitors":monitors,"autostart":autostart.as_ref().ok(),"loginError":autostart.err()})
 }
 #[tauri::command]
 fn status(state: tauri::State<'_, State>) -> serde_json::Value {
@@ -194,7 +201,11 @@ async fn preview_range(app: tauri::AppHandle, config: Option<Config>) -> Result<
 }
 
 #[tauri::command]
-async fn save(app: tauri::AppHandle, config: Config, autostart: bool) -> Result<(), String> {
+async fn save(
+    app: tauri::AppHandle,
+    config: Config,
+    autostart: Option<bool>,
+) -> Result<(), String> {
     if !config.valid() {
         return Err("Invalid walking range or display settings".into());
     }
@@ -207,14 +218,34 @@ async fn save(app: tauri::AppHandle, config: Config, autostart: bool) -> Result<
     *app.state::<State>().config.lock().unwrap() = config;
     app.state::<State>().overlay_enabled.store(true, Relaxed);
     app.state::<State>().preview.lock().unwrap().take();
+    if let Some(enabled) = autostart {
+        set_login(&app, enabled).map_err(|e| {
+            let message = format!("Settings saved, but Start at login failed: {e}");
+            log(&message);
+            message
+        })?;
+    }
+    Ok(())
+}
+
+fn set_login(app: &tauri::AppHandle, enabled: bool) -> Result<(), String> {
     let auto = app.autolaunch();
-    if auto.is_enabled().unwrap_or(false) != autostart {
-        if autostart {
+    #[cfg(windows)]
+    {
+        login::register(&app.package_info().name, enabled)?;
+        if auto.is_enabled().map_err(|e| e.to_string())? != enabled {
+            return Err("Check TaskbarPets in Task Manager → Startup apps and any system-wide installation.".into());
+        }
+        log(format_args!("Start at login verified: {enabled}"));
+    }
+    #[cfg(not(windows))]
+    if auto.is_enabled().map_err(|e| e.to_string())? != enabled {
+        if enabled {
             auto.enable()
         } else {
             auto.disable()
         }
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -242,6 +273,9 @@ fn main() {
     }
     if !matches!(args.first().map(String::as_str), Some("signal" | "status")) {
         diagnostics::start();
+        if args.first().is_some_and(|s| s == "--login") {
+            log("Started at login");
+        }
     }
     let path = settings_path();
     let first = !path.exists() && path != base().join("config.toml");
@@ -303,6 +337,8 @@ fn main() {
         ])
         .on_window_event(|w, e| {
             if w.label() == "pip" && matches!(e, tauri::WindowEvent::Destroyed) {
+                #[cfg(windows)]
+                taskbar::stop();
                 log("Overlay window destroyed");
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = e {

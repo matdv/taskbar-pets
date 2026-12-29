@@ -28,9 +28,15 @@ You can try the Settings preview without any coding agents. The optional Claude 
 
 Closing Settings leaves Pip running. To stop it, choose **Quit** from the tray menu. To start again, press **Win + R** and enter `%LOCALAPPDATA%\\Programs\\TaskbarPets\\taskbar-pets.exe`.
 
+## Start at login
+
+Keep the EXE in a permanent folder. Check **Start at login** and click **Apply**. Repeat after moving the EXE, even if the box is already checked. TaskbarPets verifies the command for your Windows account. If Windows has disabled it, open **Task Manager → Startup apps** and enable TaskbarPets.
+
+Sign out and back in. Windows can delay startup. A login launch writes `Started at login` to the log below. With saved settings, look for Pip and the tray icon. The Settings window normally stays hidden.
+
 ## Pip disappears or Settings does not open
 
-Pip lets clicks pass through to the taskbar. Once a second, TaskbarPets checks whether the Windows taskbar is covering Pip and raises Pip without taking focus. If the process is still running, right-click the tray icon and choose **Show Pip**. If the taskbar covers Pip again, try **Bottom** with an **Offset** of 60 px and click **Apply**. Adjust the offset for your display.
+Pip lets clicks pass through to the taskbar. When the foreground window changes, TaskbarPets checks whether the Windows taskbar is covering Pip and raises Pip without taking focus. A one-second check covers missed events. If the process is still running, right-click the tray icon and choose **Show Pip**. If the taskbar covers Pip again, try **Bottom** with an **Offset** of 60 px and click **Apply**. Adjust the offset for your display.
 
 If the process has exited, open PowerShell in the folder containing the EXE and run `.\taskbar-pets.exe setup` to request Settings at launch. To read recent diagnostics, run
 

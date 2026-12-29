@@ -1,7 +1,64 @@
 use windows_sys::Win32::{
     Foundation::{HWND, RECT},
-    UI::WindowsAndMessaging::*,
+    UI::{
+        Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK},
+        WindowsAndMessaging::*,
+    },
 };
+
+// Out-of-context events run on the registering UI thread.
+thread_local! {
+    static WATCH: std::cell::Cell<Option<(HWND, HWINEVENTHOOK)>> = const { std::cell::Cell::new(None) };
+}
+
+unsafe extern "system" fn foreground(
+    hook: HWINEVENTHOOK,
+    _: u32,
+    _: HWND,
+    _: i32,
+    _: i32,
+    _: u32,
+    _: u32,
+) {
+    if let Ok(Some((pip, current))) = WATCH.try_with(|watch| watch.get()) {
+        if current == hook {
+            let _ = restore(pip);
+        }
+    }
+}
+
+pub fn stop() {
+    if let Some((_, hook)) = WATCH.take() {
+        if !hook.is_null() {
+            unsafe {
+                UnhookWinEvent(hook);
+            }
+        }
+    }
+}
+
+pub fn watch(pip: HWND) -> std::io::Result<()> {
+    if WATCH.get().is_some_and(|(current, _)| current == pip) {
+        return Ok(());
+    }
+    stop();
+    let hook = unsafe {
+        SetWinEventHook(
+            EVENT_SYSTEM_FOREGROUND,
+            EVENT_SYSTEM_FOREGROUND,
+            std::ptr::null_mut(),
+            Some(foreground),
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+        )
+    };
+    WATCH.set(Some((pip, hook)));
+    if hook.is_null() {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
 
 fn covers(pip: RECT, bar: RECT, class: &[u8]) -> bool {
     matches!(class, b"Shell_TrayWnd" | b"Shell_SecondaryTrayWnd")

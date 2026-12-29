@@ -16,4 +16,5 @@ toml="0.8"
 tauri-build="2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys={version="0.61",features=["Win32_UI_WindowsAndMessaging"]}
+windows-registry="0.6"
+windows-sys={version="0.61",features=["Win32_UI_WindowsAndMessaging","Win32_UI_Accessibility"]}
